@@ -18,7 +18,6 @@ export class InjectTemplates {
 
   private async injectTemplate(fileInfo: FileInfo, classInfo: ClassInfo) {
     const templatePath = fileInfo.pathFolder + "/" + classInfo.className + ".template";
-    console.log("RegisterTemplates injectTemplate:", templatePath);
     const info = this.project.getTemplate(templatePath);
     if (info && info.code) {
       const existingMethod = classInfo.classDeclaration.getInstanceMethod("template");

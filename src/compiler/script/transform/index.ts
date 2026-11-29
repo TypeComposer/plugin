@@ -53,7 +53,6 @@ export class ScriptTransform {
     }
 
     public async watchChange(id: string, change: { event: ChangeEvent }) {
-        console.log(`ScriptTransform watchChange: ${id}, event: ${change.event}`);
         await this.injectRouter.watchChange(id, change);
     }
 

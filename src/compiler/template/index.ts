@@ -20,7 +20,6 @@ export function TemplatePlugin(project: ProjectBuild): TypeComposerPlugin {
         },
         // @ts-ignore
         transform: async (id: string, fileInfo: FileInfoTemplate, code: string) => {
-            console.log("Transforming template file:", id);
             return " ";
         },
         buildStart: async () => { },

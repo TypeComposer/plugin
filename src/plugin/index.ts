@@ -22,8 +22,7 @@ export namespace TypeComposerVitePlugin {
             name: 'typescript-elements',
             enforce: 'pre',
             async configResolved(config) {
-                const context = await plugin.configResolved(config);
-                console.log("TypeComposerAnalyze configResolved:", context);
+                await plugin.configResolved(config);
             },
 
             watchChange(id: string, change: { event: ChangeEvent }) {

@@ -22,11 +22,6 @@ export class StyleAnalyzer {
         }
         if (sourceFile && (change.event == "delete" || change.event == "create")) {
             this.project.invalidateModule(sourceFile.path);
-            console.log(`Invalidated module: ${sourceFile.path} due to ${change.event} event on ${id}`);
-            // if (sourceFile) {
-            //     const now = new Date();
-            //     utimesSync(sourceFile.path, now, now);
-            // }
         }
         await this.themeAnalysis.watchChange(id, change, this.project);
     }
