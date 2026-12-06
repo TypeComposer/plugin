@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { ProjectBuild } from "../../base/ProjectBuild";
 import { FileInfo, ClassInfo } from "../../../typings";
+import { Debuger } from "../../../plugin/Debug/Log";
 
 
 
@@ -34,10 +35,11 @@ export class InjectTemplates {
         });
       }
     }
-    const code = fileInfo.sourceFile.getFullText();
-    // debug criar um file de teste para verificar se o template foi injetado corretamente
-    const testFilePath = fileInfo.pathFolder + "/" + classInfo.className + ".test.tsx";
-    writeFileSync(testFilePath, code, "utf-8");
+    if (Debuger.isDebug && Debuger.isOperationEnabled("TEMPLATE")) {
+      const code = fileInfo.sourceFile.getFullText();
+      const testFilePath = fileInfo.pathFolder + "/" + classInfo.className + ".test.tsx";
+      writeFileSync(testFilePath, code, "utf-8");
+    }
   }
 
   public async inject(fileInfo: FileInfo) {

@@ -6,7 +6,7 @@
   "scripts": {
     "start": "vite",
     "dev": "npm run clean && vite",
-    "test": "vitest --ui",
+    "test": "node --test integration/plugin.test.mjs",
     "clean": "rm -rf node_modules/.vite  && rm -rf node_modules/.vite-temp && clear && vite",
     "build": "vite build",
     "build-ssr": "vite build && vite build --ssr src/entry-server.ts",
@@ -27,6 +27,7 @@
     "csstype": "^3.2.3",
     "sass": "^1.105.2",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5"
+    "vite": "^8.4.1",
+    "typecomposer-plugin": "file:.."
   }
 }

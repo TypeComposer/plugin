@@ -1,13 +1,10 @@
 import { ProjectBuild } from "../../base/ProjectBuild";
 import { TransformStream } from "../../../utils/transform-stream";
-
 import { ClassDeclaration, JsxAttribute, JsxOpeningElement, JsxSelfClosingElement, SyntaxKind, Node, JsxExpression, ts, CallExpression, Expression, Identifier } from "ts-morph";
 import { FileInfo } from "../../../typings";
-// import { RefBuild } from "../../../plugin/transpilator/base/RefBuild";
 import { Debuger } from "../../../plugin/Debug/Log";
 import { TransformRef } from "./transform-ref";
-
-
+import { writeFileSync } from "fs";
 
 type TransformationsType = { node: JsxExpression | JsxAttribute | Expression<ts.Expression>; newText: string; args: string[] };
 
@@ -165,10 +162,7 @@ export class TransformTsx {
         const originalText = expression.getText();
         const computedKey = this.generateUniqueKey(originalText);
 
-        Debuger.log(
-          "Transforming JSX Expression with Refs:",
-          originalText
-        );
+        Debuger.log("TSX", "Transforming JSX Expression with Refs:", originalText);
 
         const finalText =
           `TypeComposer.computed((${computedKey}) => { return (${originalText}); })`;
@@ -268,6 +262,12 @@ export class TransformTsx {
     await this.transformJsxCondition(fileInfo, this.project);
     for await (const classInfo of fileInfo.classes) {
       this.convertTemplate(classInfo.classDeclaration, this.project);
+    }
+
+    if (Debuger.isDebug && Debuger.isOperationEnabled("TSX") && (jsxElements.length > 0 || openingElements.length > 0 || selfClosingElements.length > 0)) {
+      const code = fileInfo.sourceFile.getFullText();
+      const filePath = fileInfo.pathFolder + "/" + fileInfo.path.replace(/\\/g, "/").split("/").pop()?.replace(/\.[^/.]+$/, "") + ".tsx.test.tsx";
+      writeFileSync(filePath, code, "utf-8");
     }
   }
 

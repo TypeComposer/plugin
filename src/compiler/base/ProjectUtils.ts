@@ -43,7 +43,7 @@ export class ProjectUtils extends Project {
     const tsConfig = this.getCompilerOptions();
     this.jsx = tsConfig.jsx || ts.JsxEmit.None;
     this.enabledTemplate = tsConfig.jsx === ts.JsxEmit.Preserve || tsConfig.jsxFactory === "TypeComposer.createElement" || tsConfig.jsxFragmentFactory === "TypeComposer.Fragment";
-    Debuger.log("EnabledTemplate", this.enabledTemplate, tsConfig.jsx, " jsxFactory: ", tsConfig.jsxFactory, " jsxFragmentFactory: ", tsConfig.jsxFragmentFactory);
+    Debuger.log("SISTEM", "EnabledTemplate", this.enabledTemplate, tsConfig.jsx, " jsxFactory: ", tsConfig.jsxFactory, " jsxFragmentFactory: ", tsConfig.jsxFragmentFactory);
     this.pathName =
       this.getSourceFiles()
         .find((e) => e.getFilePath().includes("node_modules/typecomposer-plugin"))

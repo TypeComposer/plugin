@@ -24,7 +24,7 @@ export namespace TypeComposerProxy {
                         const proxyConfig = JSON.parse(
                             readFileSync(absolutePath, 'utf-8')
                         );
-                        Debuger.log(`Loaded proxy configuration from ${absolutePath}`);
+                        Debuger.log("SISTEM", `Loaded proxy configuration from ${absolutePath}`);
                         viteConfig.server ??= {};
                         viteConfig.server.proxy ??= {};
 

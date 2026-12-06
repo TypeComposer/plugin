@@ -96,12 +96,18 @@ export class TransformTranslations {
       "index.d.ts",
     );
 
+    const localeType = locales.map(locale => JSON.stringify(locale)).join(" | ");
+
     if (!existsSync(translationTypesPath)) {
-      throw new Error(`TypeComposer translation types not found: ${translationTypesPath}`);
+      mkdirSync(path.dirname(translationTypesPath), { recursive: true });
+      writeFileSync(
+        translationTypesPath,
+        `export type Locale = ${localeType};\n`,
+        "utf-8",
+      );
     }
 
     const source = readFileSync(translationTypesPath, "utf-8");
-    const localeType = locales.map(locale => JSON.stringify(locale)).join(" | ");
     const localeTypePattern = /export type Locale\s*=\s*[^;]+;/;
     if (!localeTypePattern.test(source)) {
       throw new Error(`Locale declarations not found in TypeComposer translation types: ${translationTypesPath}`);

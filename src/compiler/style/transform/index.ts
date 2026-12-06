@@ -86,7 +86,7 @@ export class StyleTransform {
         const baseTag = classInfo.registerOptions.tag || fileCache.className;
         const tag = `[${StyleTransform.tagPrefix}~="${baseTag}"]`;
         const text = this.extractAndRemoveThisBlock(this.removeComent(code), tag);
-        Debuger.log("StyleBuild.transform: [", `\n${text}\n`, "] model:", { isLibMode: this.project.isLibMode, isBuilding: this.project.isBuilding });
+        Debuger.log("STYLE", "Style.transform: [", `\n${text}\n`, "] model:", { isLibMode: this.project.isLibMode, isBuilding: this.project.isBuilding });
         code = text;
       }
     }

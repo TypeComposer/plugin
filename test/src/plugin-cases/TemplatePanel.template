@@ -1,0 +1,5 @@
+<div class="template-panel">
+  {this.items.map((item, index) => (
+    <span data-index={index}>{item}</span>
+  ))}
+</div>

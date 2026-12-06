@@ -257,7 +257,15 @@ export type TranslationOption = {
 
 export interface Options {
     // pwa?: TypeComposerPWA.PWDOptions;
-    debugger?: boolean;
+    debugger?: boolean | {
+        template?: boolean;
+        style?: boolean;
+        ref?: boolean;
+        route?: boolean;
+        service?: boolean;
+        tsx?: boolean;
+        component?: boolean;
+    };
     library?: boolean;
     router?: "auto" | "manual";
     translation?: TranslationOption;

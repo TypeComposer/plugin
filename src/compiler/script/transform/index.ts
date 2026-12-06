@@ -46,9 +46,9 @@ export class ScriptTransform {
         await this.componentTransformer.transformer(fileInfo);
         await this.injectStyle.inject(fileInfo);
         await TransformService.transform(fileInfo, this.project);
+        await this.transformTranslations.transform(fileInfo);
         await this.transformTsx.transform(fileInfo);
         await this.transformRef.transform(fileInfo);
-        await this.transformTranslations.transform(fileInfo);
         return fileInfo.sourceFile.getFullText();
     }
 
