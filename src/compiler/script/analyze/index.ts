@@ -1,6 +1,5 @@
 import {
     Node,
-    ScriptKind,
     type ClassDeclaration,
     type ClassExpression,
     type ExpressionWithTypeArguments,
@@ -11,7 +10,6 @@ import { existsSync } from 'node:fs';
 import { ClassInfo, FileInfoScript } from '../../../typings';
 import { InjectRouter } from '../transform/inject-router';
 import { ProjectBuild } from '../../base/ProjectBuild';
-import { ProjectUtils } from '../../base/ProjectUtils';
 
 type ClassNode = ClassDeclaration | ClassExpression;
 type BaseExpression = ExpressionWithTypeArguments;
@@ -79,26 +77,9 @@ export class ScriptAnalyzer {
         }
 
         sourceFile.refreshFromFileSystemSync();
-        let result = sourceFile.getClasses().map(classDeclaration =>
+        const result = sourceFile.getClasses().map(classDeclaration =>
             this.analyze(classDeclaration),
         );
-
-        const scriptKind = ProjectUtils.getScriptKind(sourceFile.getFilePath());
-        if (
-            scriptKind !== ScriptKind.Unknown
-            && sourceFile.getScriptKind() !== scriptKind
-            && result.some(classInfo => classInfo.isComponent && classInfo.hasTemplate)
-        ) {
-            sourceFile = this.project.createSourceFile(
-                sourceFile.getFilePath(),
-                sourceFile.getFullText(),
-                { overwrite: true, scriptKind },
-            );
-            result = sourceFile.getClasses().map(classDeclaration =>
-                this.analyze(classDeclaration),
-            );
-        }
-
 
         const fileInfo: FileInfoScript = {
             type: "script",

@@ -22,7 +22,7 @@ export class ProjectUtils extends Project {
   public pathClassMain: string = "";
   public routerPath: string = "";
   public outputDir: string = "";
-  public server!: ViteDevServer;
+  public server: ViteDevServer | undefined;
   public tsconfigPath: string = "";
   public isLibMode: boolean = false;
   public cssCodeSplit: boolean = false;
@@ -124,11 +124,18 @@ export class ProjectUtils extends Project {
   }
 
   public async invalidateModule(url: string) {
+    const server = this.server;
+    if (!server) {
+      const now = new Date();
+      utimesSync(url, now, now);
+      return;
+    }
+
     const filePath = url.replace(this.rootPath, "");
-    const module = await this.server.moduleGraph.getModuleByUrl(filePath);
+    const module = await server.moduleGraph.getModuleByUrl(filePath);
     if (module) {
-      this.server.moduleGraph.invalidateModule(module);
-      this.server.transformRequest(filePath);
+      server.moduleGraph.invalidateModule(module);
+      await server.transformRequest(filePath);
     }
   }
 
@@ -277,16 +284,17 @@ export class ProjectUtils extends Project {
   }
 
   public reloadNodeModule(moduleName: string) {
-    if (!this.server) return;
+    const server = this.server;
+    if (!server) return;
 
     const modulePath = path.join(this.rootPath, "node_modules", ".vite/deps", `${moduleName}.js`);
-    const modules = this.server.moduleGraph.getModulesByFile(modulePath);
+    const modules = server.moduleGraph.getModulesByFile(modulePath);
     if (modules) {
       modules.forEach((module) => {
-        this.server.moduleGraph.invalidateModule(module);
+        server.moduleGraph.invalidateModule(module);
       });
 
-      this.server.ws.send({
+      server.ws.send({
         type: "update",
         updates: Array.from(modules).map((module: any) => ({
           type: "js-update",

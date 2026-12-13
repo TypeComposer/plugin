@@ -21,7 +21,7 @@ export class StyleAnalyzer {
             this.project.deleteTemplate(id);
         }
         if (sourceFile && (change.event == "delete" || change.event == "create")) {
-            this.project.invalidateModule(sourceFile.path);
+            await this.project.invalidateModule(sourceFile.path);
         }
         await this.themeAnalysis.watchChange(id, change, this.project);
     }

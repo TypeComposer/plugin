@@ -13,7 +13,8 @@ import { Options } from "./typings";
  */
 export default function typeComposer(options: Options = {
   translation: {
-    defaulLocale: 'en', Locales: ['en'], translationPath: 'src/translations'
+    defaulLocale: 'en', Locales: ['en'], translationPath: 'src/translations',
+    compiler: "STATIC"
   }
   , assetsDir: "src/assets", otimize: true, styles: { include: "all" }
 }): PluginOption {

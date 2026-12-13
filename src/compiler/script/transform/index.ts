@@ -26,8 +26,8 @@ export class ScriptTransform {
 
     constructor(readonly project: ProjectBuild) {
         this.registerComponents = new RegisterComponents(project);
-        this.injectTemplates = new InjectTemplates(project);
         this.transformTsx = new TransformTsx(project);
+        this.injectTemplates = new InjectTemplates(project, this.transformTsx);
         this.componentTransformer = new ComponentTransformer();
         this.injectRouter = new InjectRouter(project);
         this.injectStyle = new InjectStyle(project);
@@ -41,13 +41,13 @@ export class ScriptTransform {
 
     public async transformFileInfo(_id: string, fileInfo: FileInfoScript, _code: string): Promise<string | null | undefined> {
         await this.registerComponents.register(fileInfo);
-        await this.injectTemplates.inject(fileInfo);
+        const convertedTemplates = await this.injectTemplates.inject(fileInfo);
         await this.injectRouter.transform(fileInfo);
         await this.componentTransformer.transformer(fileInfo);
         await this.injectStyle.inject(fileInfo);
         await TransformService.transform(fileInfo, this.project);
         await this.transformTranslations.transform(fileInfo);
-        await this.transformTsx.transform(fileInfo);
+        await this.transformTsx.transform(fileInfo, convertedTemplates);
         await this.transformRef.transform(fileInfo);
         return fileInfo.sourceFile.getFullText();
     }

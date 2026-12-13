@@ -1,7 +1,8 @@
 import { ProjectBuild } from "../../base/ProjectBuild";
 import { TransformStream } from "../../../utils/transform-stream";
-import { ClassDeclaration, JsxAttribute, JsxOpeningElement, JsxSelfClosingElement, SyntaxKind, Node, JsxExpression, ts, CallExpression, Expression, Identifier } from "ts-morph";
-import { FileInfo } from "../../../typings";
+import { ClassDeclaration, JsxAttribute, JsxOpeningElement, JsxSelfClosingElement, SyntaxKind, Node, JsxExpression, ts, CallExpression, Expression, Identifier, ScriptKind } from "ts-morph";
+import { ClassInfo, FileInfo, FileInfoScript } from "../../../typings";
+import { basename, join } from "node:path";
 import { Debuger } from "../../../plugin/Debug/Log";
 import { TransformRef } from "./transform-ref";
 import { writeFileSync } from "fs";
@@ -14,7 +15,7 @@ export class TransformTsx {
 
   constructor(readonly project: ProjectBuild) { }
 
-  private async transformBindThis(fileInfo: FileInfo) {
+  private async transformBindThis(fileInfo: FileInfo, originalClass?: ClassDeclaration) {
     const jsxAttributes = fileInfo.sourceFile.getDescendantsOfKind(SyntaxKind.JsxAttribute);
     for (const attr of jsxAttributes) {
       const initializer = attr.getInitializer();
@@ -24,7 +25,7 @@ export class TransformTsx {
           const propAccess = expression.asKindOrThrow(SyntaxKind.PropertyAccessExpression);
           const text = propAccess.getText();
           if (text.startsWith("this.")) {
-            const classDeclaration = fileInfo.sourceFile.getFirstDescendantByKind(SyntaxKind.ClassDeclaration);
+            const classDeclaration = originalClass ?? fileInfo.sourceFile.getFirstDescendantByKind(SyntaxKind.ClassDeclaration);
             if (classDeclaration) {
               const method = classDeclaration.getInstanceMethod(propAccess.getName());
               if (method) {
@@ -192,7 +193,7 @@ export class TransformTsx {
 
       try {
         const newNode = node.replaceWithText(newText);
-        this.transformAtributtesKey(newNode, args[0], transformationsKeyAttrs);
+        await this.transformAtributtesKey(newNode, args[0], transformationsKeyAttrs);
       } catch (error) {
         Debuger.error("Unable to transform JSX expression:", error);
       }
@@ -252,22 +253,127 @@ export class TransformTsx {
   }
 
 
-  public async transform(fileInfo: FileInfo) {
+  public async transform(fileInfo: FileInfo, convertedTemplates = new Set<ClassDeclaration>()) {
     await this.transformTemplateExpression(fileInfo);
     const selfClosingElements = fileInfo.sourceFile.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement) as JsxSelfClosingElement[];
     const openingElements = fileInfo.sourceFile.getDescendantsOfKind(SyntaxKind.JsxOpeningElement) as JsxOpeningElement[];
     const jsxElements = [...selfClosingElements, ...openingElements];
-    this.transformAtributtesRef(jsxElements);
+    await this.transformAtributtesRef(jsxElements);
     await this.transformBindThis(fileInfo);
     await this.transformJsxCondition(fileInfo, this.project);
     for await (const classInfo of fileInfo.classes) {
-      this.convertTemplate(classInfo.classDeclaration, this.project);
+      if (!convertedTemplates.has(classInfo.classDeclaration)) {
+        this.convertTemplate(classInfo.classDeclaration, this.project);
+      }
     }
 
     if (Debuger.isDebug && Debuger.isOperationEnabled("TSX") && (jsxElements.length > 0 || openingElements.length > 0 || selfClosingElements.length > 0)) {
       const code = fileInfo.sourceFile.getFullText();
       const filePath = fileInfo.pathFolder + "/" + fileInfo.path.replace(/\\/g, "/").split("/").pop()?.replace(/\.[^/.]+$/, "") + ".tsx.test.tsx";
       writeFileSync(filePath, code, "utf-8");
+    }
+  }
+
+  public async transformExternalTemplate(fileInfo: FileInfoScript, classInfo: ClassInfo, template: string): Promise<string> {
+    const sourceFile = fileInfo.sourceFile;
+    let alias = "__TypeComposerTemplateOwner";
+    while (sourceFile.getFullText().includes(alias) || template.includes(alias)) alias += "_";
+    let virtualClassName = "__TypeComposerTemplate";
+    while (sourceFile.getFullText().includes(virtualClassName) || template.includes(virtualClassName)) virtualClassName += "_";
+    const ownerType = sourceFile.addTypeAlias({
+      name: alias,
+      isExported: true,
+      type: `InstanceType<typeof ${classInfo.className}>`,
+    });
+    try {
+      // Expose local bindings only to the temporary TSX file, so ref types remain available.
+      const localNames = new Set<string>();
+      for (const statement of sourceFile.getVariableStatements()) {
+        for (const declaration of statement.getDeclarations()) {
+          const name = declaration.getNameNode();
+          if (Node.isIdentifier(name)) localNames.add(name.getText());
+          else {
+            for (const element of name.getDescendantsOfKind(SyntaxKind.BindingElement)) {
+              const binding = element.getNameNode();
+              if (Node.isIdentifier(binding)) localNames.add(binding.getText());
+            }
+          }
+        }
+      }
+      for (const declaration of [...sourceFile.getFunctions(), ...sourceFile.getClasses(), ...sourceFile.getEnums()]) {
+        const name = declaration.getName();
+        if (name) localNames.add(name);
+      }
+      const locals = [...localNames].map((name, index) => ({ name, alias: `${alias}_${index}` }));
+      const localExports = locals.length ? sourceFile.addExportDeclaration({ namedExports: locals }) : undefined;
+      try {
+        let virtualPath = join(fileInfo.pathFolder, `.${basename(fileInfo.path)}.${classInfo.className}.template.tsx`);
+        while (this.project.getSourceFile(virtualPath)) virtualPath += ".tsx";
+        const imports = sourceFile.getImportDeclarations().map(declaration => declaration.getText()).join("\n");
+        const modulePath = `./${basename(fileInfo.path)}`;
+        const localImports = locals.map(local => `${local.alias} as ${local.name}`).join(", ");
+        const prefix = `${imports}\nimport type { ${alias} } from ${JSON.stringify(modulePath)};\n` +
+          (localImports ? `import { ${localImports} } from ${JSON.stringify(modulePath)};\n` : "") +
+          `class ${virtualClassName} {\ntemplate(this: ${alias}) { return (`;
+        const virtual = this.project.createSourceFile(virtualPath,
+          `${prefix}${template}); }\n}`,
+          { scriptKind: ScriptKind.TSX });
+        try {
+          const diagnostics = this.project.getProgram().compilerObject.getSyntacticDiagnostics(virtual.compilerNode);
+          if (diagnostics.length) {
+            const diagnostic = diagnostics[0];
+            const offset = Math.max(0, (diagnostic.start ?? prefix.length) - prefix.length);
+            const line = template.slice(0, offset).split("\n").length;
+            throw new Error(`Invalid template ${classInfo.className}.template at line ${line}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`);
+          }
+          const virtualClass = virtual.getClassOrThrow(virtualClassName);
+          const virtualInfo: FileInfoScript = {
+            ...fileInfo,
+            sourceFile: virtual,
+            classes: [{ ...classInfo, classDeclaration: virtualClass }],
+          };
+          await this.transformTemplateExpression(virtualInfo);
+          const elements = [
+            ...virtual.getDescendantsOfKind(SyntaxKind.JsxSelfClosingElement),
+            ...virtual.getDescendantsOfKind(SyntaxKind.JsxOpeningElement),
+          ];
+          await this.transformAtributtesRef(elements);
+          await this.transformBindThis(virtualInfo, classInfo.classDeclaration);
+          await this.transformJsxCondition(virtualInfo, this.project);
+          this.convertTemplate(virtualClass, this.project);
+          const body = virtualClass.getInstanceMethodOrThrow("template").getBodyText() ?? "";
+          if (!this.project.enabledTemplate && (this.project.jsx === ts.JsxEmit.ReactJSX || this.project.jsx === ts.JsxEmit.ReactJSXDev)) {
+            let reactName = "__TypeComposerReact";
+            while (sourceFile.getFullText().includes(reactName)) reactName += "_";
+            const result = ts.transpileModule(`function __template() { ${body} }`, {
+              fileName: "template.tsx",
+              reportDiagnostics: true,
+              compilerOptions: {
+                target: ts.ScriptTarget.ESNext,
+                module: ts.ModuleKind.ESNext,
+                jsx: ts.JsxEmit.React,
+                jsxFactory: `${reactName}.createElement`,
+                jsxFragmentFactory: `${reactName}.Fragment`,
+              },
+            });
+            if (result.diagnostics?.length) {
+              throw new Error(`Could not compile ${classInfo.className}.template: ${ts.flattenDiagnosticMessageText(result.diagnostics[0].messageText, "\n")}`);
+            }
+            const compiled = ts.createSourceFile("template.js", result.outputText, ts.ScriptTarget.ESNext);
+            const fn = compiled.statements.find(ts.isFunctionDeclaration);
+            if (!fn?.body) throw new Error(`Could not compile ${classInfo.className}.template`);
+            sourceFile.addImportDeclaration({ namespaceImport: reactName, moduleSpecifier: "react" });
+            return result.outputText.slice(fn.body.getStart(compiled) + 1, fn.body.getEnd() - 1);
+          }
+          return body;
+        } finally {
+          this.project.removeSourceFile(virtual);
+        }
+      } finally {
+        localExports?.remove();
+      }
+    } finally {
+      ownerType.remove();
     }
   }
 

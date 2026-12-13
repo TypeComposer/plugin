@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { execFileSync } from "node:child_process";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 let server;
@@ -75,6 +76,16 @@ test("TypeComposer Vite plugin integration", async (t) => {
     assert.doesNotMatch(code, /return\s*\(\s*<div/);
   });
 
+  await t.test("does not inject template methods for empty or comment-only templates", async () => {
+    const emptyTemplateCode = await transform("/src/plugin-cases/EmptyTemplatePanel.ts");
+    assert.doesNotMatch(emptyTemplateCode, /template\s*\(/);
+    assert.doesNotMatch(emptyTemplateCode, /EmptyTemplatePanel\.template/);
+
+    const commentOnlyTemplateCode = await transform("/src/plugin-cases/CommentOnlyTemplatePanel.ts");
+    assert.doesNotMatch(commentOnlyTemplateCode, /template\s*\(/);
+    assert.doesNotMatch(commentOnlyTemplateCode, /CommentOnlyTemplatePanel\.template/);
+  });
+
   await t.test("initializes typed refs and tracks refs inside computed values", async () => {
     const code = await transform("/src/plugin-cases/RefDefaultsPanel.ts");
 
@@ -102,6 +113,40 @@ test("TypeComposer Vite plugin integration", async (t) => {
         writeFileSync(path, originalFiles[index], "utf8");
       }
     }
+  });
+
+  await t.test("injects templates into .ts files that use generic arrow functions", async () => {
+    const code = await transform("/src/plugin-cases/GenericArrowPanel.ts");
+
+    assert.match(code, /template\(\)/);
+    assert.match(code, /TypeComposer\.createElement\("div"/);
+    assert.match(code, /first = \(items\) => items\[0\]/);
+    assert.match(code, /<clipPath id="\$\{"clip"\}"><path d="\$\{"M0 0"\}"/);
+    assert.match(code, /<linearGradient id="\$\{"gradient"\}"><stop offset="0" stop-color="#f9dfa0"\/>/);
+    assert.match(code, /this\.handleClick\.bind\(this\)/);
+    assert.match(code, /TypeComposer\.computed\(/);
+    assert.match(code, /_c__tc_\.cache\(index\)/);
+    assert.match(code, /_c__tc_\.put\(shared\)\.value \+ 1/);
+    assert.match(code, /class HiddenPanel extends Component/);
+    assert.match(code, /HiddenPanel\.template\?import/);
+    assert.equal([...code.matchAll(/_c__tc_\.put\(this\.count\)\.value \+ 1/g)].length, 2);
+    assert.doesNotMatch(code, /__TypeComposerTemplateOwner/);
+    assert.doesNotMatch(code, /old template/);
+  });
+
+  await t.test("reports invalid external template syntax", async () => {
+    await assert.rejects(
+      transform("/src/plugin-cases/InvalidTemplatePanel.ts"),
+      /Invalid template InvalidTemplatePanel\.template at line 2/
+    );
+  });
+
+  await t.test("compiles external templates in React JSX mode", () => {
+    const cwd = resolve(root, "react-case");
+    const code = execFileSync(process.execPath, ["transform.mjs"], { cwd, encoding: "utf8" });
+    assert.match(code, /__TypeComposerReact\.createElement\("div"/);
+    assert.match(code, /createRoot\(this\)\.render/);
+    assert.doesNotMatch(code, /return\s*\(\s*<div/);
   });
 
   await t.test("does not write debug snapshots when debugging is disabled", async () => {

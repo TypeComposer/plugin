@@ -25,11 +25,11 @@ export namespace TypeComposerVitePlugin {
                 await plugin.configResolved(config);
             },
 
-            watchChange(id: string, change: { event: ChangeEvent }) {
-                plugin.watchChange(id, change);
+            async watchChange(id: string, change: { event: ChangeEvent }) {
+                await plugin.watchChange(id, change);
             },
-            configureServer(server: ViteDevServer) {
-                // project.server = server;
+            async configureServer(server: ViteDevServer) {
+                await plugin.configureServer(server);
                 // server.pluginContainer.resolveId
 
             },

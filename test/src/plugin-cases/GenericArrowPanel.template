@@ -1,0 +1,5 @@
+<div class="generic-arrow-panel">
+  <button onclick={this.handleClick}>{this.count.value + 1}</button>
+  <span>{shared.value + 1}</span>
+  {this.items.map((item, index) => <span key={index}>{item}</span>)}
+</div>

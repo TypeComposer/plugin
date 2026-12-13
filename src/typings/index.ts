@@ -249,10 +249,14 @@ export type ElementStyle =
     | "h5"
     | "h6";
 
+export type TranslationCompiler = "REACTIVE" | "STATIC";
+
+
 export type TranslationOption = {
     defaulLocale: string;
     Locales: string[];
     translationPath?: string;
+    compiler?: TranslationCompiler;
 };
 
 export interface Options {

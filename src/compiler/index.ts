@@ -73,7 +73,7 @@ export namespace TypeComposeCompiler {
                 }
             },
             configureServer: async (server: any) => {
-                // Implement the configureServer logic here
+                project.server = server;
             },
             load: async (d: string) => {
                 // Implement the load logic here

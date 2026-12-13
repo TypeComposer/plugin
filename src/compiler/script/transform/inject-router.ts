@@ -49,7 +49,7 @@ export class InjectRouter {
           this.project.routerPath = "";
         }
       }
-      this.project.invalidateModule(this.project.mainPath);
+      await this.project.invalidateModule(this.project.mainPath);
     }
   }
 
