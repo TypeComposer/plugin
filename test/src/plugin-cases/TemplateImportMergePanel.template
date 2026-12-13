@@ -1,0 +1,8 @@
+import { Router, ref } from "typecomposer";
+import { TemplateImportChild, TemplateOnlyPanel } from "./TemplateImportComponents";
+
+<main>
+  <button onclick={() => Router.go("/home")}>{ref(1).value}</button>
+  <TemplateImportChild />
+  <TemplateOnlyPanel />
+</main>

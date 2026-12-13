@@ -1,4 +1,5 @@
 import { Component, ref, refList } from "typecomposer";
+import { TemplateImportChild } from "./TemplateImportComponents";
 
 const shared = ref(3);
 

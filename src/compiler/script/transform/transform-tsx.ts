@@ -1,6 +1,6 @@
 import { ProjectBuild } from "../../base/ProjectBuild";
 import { TransformStream } from "../../../utils/transform-stream";
-import { ClassDeclaration, JsxAttribute, JsxOpeningElement, JsxSelfClosingElement, SyntaxKind, Node, JsxExpression, ts, CallExpression, Expression, Identifier, ScriptKind } from "ts-morph";
+import { ClassDeclaration, ImportDeclarationStructure, JsxAttribute, JsxOpeningElement, JsxSelfClosingElement, SyntaxKind, Node, JsxExpression, ts, CallExpression, Expression, Identifier, ScriptKind, SourceFile } from "ts-morph";
 import { ClassInfo, FileInfo, FileInfoScript } from "../../../typings";
 import { basename, join } from "node:path";
 import { Debuger } from "../../../plugin/Debug/Log";
@@ -36,6 +36,120 @@ export class TransformTsx {
         }
       }
     }
+  }
+
+  private extractTemplateImports(
+    fileInfo: FileInfoScript,
+    classInfo: ClassInfo,
+    template: string,
+  ): { code: string; imports: ImportDeclarationStructure[] } {
+    let path = join(fileInfo.pathFolder, `.${basename(fileInfo.path)}.${classInfo.className}.imports.tsx`);
+    while (this.project.getSourceFile(path)) path += ".tsx";
+    const sourceFile = this.project.createSourceFile(path, template, { scriptKind: ScriptKind.TSX });
+    try {
+      const declarations = sourceFile.getImportDeclarations();
+      const imports = declarations.map(declaration => declaration.getStructure());
+      for (const declaration of [...declarations].reverse()) declaration.remove();
+      return { code: sourceFile.getFullText().trim(), imports };
+    } finally {
+      this.project.removeSourceFile(sourceFile);
+    }
+  }
+
+  private mergeTemplateImports(sourceFile: SourceFile, imports: ImportDeclarationStructure[]): void {
+    for (const templateImport of imports) {
+      const matching = sourceFile.getImportDeclarations().filter(declaration =>
+        declaration.getModuleSpecifierValue() === templateImport.moduleSpecifier,
+      );
+      const namespaceImport = templateImport.namespaceImport;
+      const hasAttributes = (templateImport.attributes?.length ?? 0) > 0;
+      const templateNamedImports = Array.isArray(templateImport.namedImports)
+        ? templateImport.namedImports
+        : [];
+      const normalizedTemplateImports = this.normalizeNamedImports(templateImport.namedImports);
+      const templateHasBindings = Boolean(templateImport.defaultImport || namespaceImport || templateNamedImports.length);
+
+      if (!templateHasBindings && matching.length > 0) continue;
+
+      const mergeable = !hasAttributes && !namespaceImport && normalizedTemplateImports
+        ? matching.find(declaration => {
+          const structure = declaration.getStructure();
+          const namedImports = Array.isArray(structure.namedImports) ? structure.namedImports : [];
+          const normalizedExistingImports = this.normalizeNamedImports(structure.namedImports);
+          const clauseHasBindings = Boolean(structure.defaultImport || structure.namespaceImport || namedImports.length);
+          return normalizedExistingImports !== undefined
+            && !structure.namespaceImport
+            && !(structure.attributes?.length)
+            && structure.isTypeOnly === templateImport.isTypeOnly
+            && (!structure.defaultImport || !templateImport.defaultImport || structure.defaultImport === templateImport.defaultImport)
+            && (clauseHasBindings || !templateHasBindings);
+        })
+        : undefined;
+
+      if (mergeable && templateHasBindings) {
+        const current = mergeable.getStructure();
+        const currentNamedImports = Array.isArray(current.namedImports) ? current.namedImports : [];
+        const namedImports = [...currentNamedImports];
+        const existingImports = this.normalizeNamedImports(current.namedImports) ?? [];
+        for (const [index, item] of templateNamedImports.entries()) {
+          const candidate = normalizedTemplateImports?.[index];
+          if (!candidate) continue;
+          const duplicate = existingImports.some(existing =>
+            existing.name === candidate.name
+            && existing.alias === candidate.alias
+            && existing.isTypeOnly === candidate.isTypeOnly,
+          );
+          if (!duplicate) {
+            namedImports.push(item);
+            existingImports.push(candidate);
+          }
+        }
+
+        mergeable.set({
+          defaultImport: current.defaultImport ?? templateImport.defaultImport,
+          namedImports,
+        });
+        continue;
+      }
+
+      const identical = matching.some(declaration => {
+        const existing = declaration.getStructure();
+        return existing.isTypeOnly === templateImport.isTypeOnly
+          && existing.defaultImport === templateImport.defaultImport
+          && existing.namespaceImport === templateImport.namespaceImport
+          && this.sameNamedImports(existing.namedImports, templateImport.namedImports)
+          && JSON.stringify(existing.attributes ?? []) === JSON.stringify(templateImport.attributes ?? []);
+      });
+      if (!identical) sourceFile.addImportDeclaration(templateImport);
+    }
+  }
+
+  private sameNamedImports(
+    left: ImportDeclarationStructure["namedImports"],
+    right: ImportDeclarationStructure["namedImports"],
+  ): boolean {
+    const normalizedLeft = this.normalizeNamedImports(left);
+    const normalizedRight = this.normalizeNamedImports(right);
+    return normalizedLeft !== undefined
+      && normalizedRight !== undefined
+      && JSON.stringify(normalizedLeft) === JSON.stringify(normalizedRight);
+  }
+
+  private normalizeNamedImports(
+    imports: ImportDeclarationStructure["namedImports"],
+  ): { name: string; alias?: string; isTypeOnly?: boolean }[] | undefined {
+    if (imports === undefined) return [];
+    if (!Array.isArray(imports)) return undefined;
+    const normalized = [];
+    for (const item of imports) {
+      if (typeof item === "function") return undefined;
+      normalized.push(typeof item === "string" ? { name: item } : {
+        name: item.name,
+        alias: item.alias,
+        isTypeOnly: item.isTypeOnly,
+      });
+    }
+    return normalized;
   }
 
   public generateUniqueKey(text: string) {
@@ -286,6 +400,8 @@ export class TransformTsx {
       type: `InstanceType<typeof ${classInfo.className}>`,
     });
     try {
+      const { code: templateCode, imports } = this.extractTemplateImports(fileInfo, classInfo, template);
+      this.mergeTemplateImports(sourceFile, imports);
       // Expose local bindings only to the temporary TSX file, so ref types remain available.
       const localNames = new Set<string>();
       for (const statement of sourceFile.getVariableStatements()) {
@@ -316,14 +432,14 @@ export class TransformTsx {
           (localImports ? `import { ${localImports} } from ${JSON.stringify(modulePath)};\n` : "") +
           `class ${virtualClassName} {\ntemplate(this: ${alias}) { return (`;
         const virtual = this.project.createSourceFile(virtualPath,
-          `${prefix}${template}); }\n}`,
+          `${prefix}${templateCode}); }\n}`,
           { scriptKind: ScriptKind.TSX });
         try {
           const diagnostics = this.project.getProgram().compilerObject.getSyntacticDiagnostics(virtual.compilerNode);
           if (diagnostics.length) {
             const diagnostic = diagnostics[0];
             const offset = Math.max(0, (diagnostic.start ?? prefix.length) - prefix.length);
-            const line = template.slice(0, offset).split("\n").length;
+            const line = templateCode.slice(0, offset).split("\n").length;
             throw new Error(`Invalid template ${classInfo.className}.template at line ${line}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`);
           }
           const virtualClass = virtual.getClassOrThrow(virtualClassName);

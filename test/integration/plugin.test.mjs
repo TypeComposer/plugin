@@ -76,6 +76,24 @@ test("TypeComposer Vite plugin integration", async (t) => {
     assert.doesNotMatch(code, /return\s*\(\s*<div/);
   });
 
+  await t.test("moves template imports into the component and merges matching imports", async () => {
+    const code = await transform("/src/plugin-cases/TemplateImportMergePanel.tsx");
+    const imports = code.split("\n").filter((line) => line.startsWith("import "));
+    const typecomposerImports = imports.filter((line) => line.includes("typecomposer.js"));
+    const componentImports = imports.filter((line) => line.includes("TemplateImportComponents"));
+
+    assert.equal(typecomposerImports.length, 1);
+    assert.match(typecomposerImports[0], /Component/);
+    assert.match(typecomposerImports[0], /Router/);
+    assert.match(typecomposerImports[0], /ref/);
+    assert.equal(componentImports.length, 1);
+    assert.match(componentImports[0], /TemplateImportChild/);
+    assert.match(componentImports[0], /TemplateOnlyPanel/);
+    assert.doesNotMatch(code, /import\s+\{[^}]+\}\s+from\s+["']\.\/TemplateImportComponents["']\s*;\s*<main/);
+    assert.match(code, /TypeComposer\.createElement\(TemplateImportChild/);
+    assert.match(code, /TypeComposer\.createElement\(TemplateOnlyPanel/);
+  });
+
   await t.test("does not inject template methods for empty or comment-only templates", async () => {
     const emptyTemplateCode = await transform("/src/plugin-cases/EmptyTemplatePanel.ts");
     assert.doesNotMatch(emptyTemplateCode, /template\s*\(/);
@@ -127,6 +145,15 @@ test("TypeComposer Vite plugin integration", async (t) => {
     assert.match(code, /TypeComposer\.computed\(/);
     assert.match(code, /_c__tc_\.cache\(index\)/);
     assert.match(code, /_c__tc_\.put\(shared\)\.value \+ 1/);
+    const imports = code.split("\n").filter((line) => line.startsWith("import "));
+    const typecomposerImports = imports.filter((line) => line.includes("typecomposer.js"));
+    const componentImports = imports.filter((line) => line.includes("TemplateImportComponents"));
+    assert.equal(typecomposerImports.length, 1);
+    assert.match(typecomposerImports[0], /ref/);
+    assert.match(typecomposerImports[0], /Router/);
+    assert.equal(componentImports.length, 1);
+    assert.match(componentImports[0], /TemplateImportChild/);
+    assert.match(componentImports[0], /TemplateOnlyPanel/);
     assert.match(code, /class HiddenPanel extends Component/);
     assert.match(code, /HiddenPanel\.template\?import/);
     assert.equal([...code.matchAll(/_c__tc_\.put\(this\.count\)\.value \+ 1/g)].length, 2);

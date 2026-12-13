@@ -1,5 +1,11 @@
+import { ref, Router } from "typecomposer";
+import { TemplateImportChild, TemplateOnlyPanel } from "./TemplateImportComponents";
+
 <div class="generic-arrow-panel">
   <button onclick={this.handleClick}>{this.count.value + 1}</button>
+  <a onclick={() => Router.go("/")}>home</a>
   <span>{shared.value + 1}</span>
   {this.items.map((item, index) => <span key={index}>{item}</span>)}
+  <TemplateImportChild />
+  <TemplateOnlyPanel />
 </div>
